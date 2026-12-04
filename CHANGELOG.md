@@ -6,6 +6,30 @@ The collection follows [semantic versioning](https://semver.org). A breaking cha
 variables or to what it does to a host is a major version, so consumers pinning `v1.x` can take
 patches without rereading their group_vars.
 
+## Unreleased
+
+### Added
+
+- `harden_unattended_upgrades_docker` lets unattended-upgrades install updates from Docker's apt
+  repository, which it otherwise leaves alone, so Docker Engine, containerd and the compose plugin
+  never update on their own (DEVOPS-729 S4). Off by default: each such update restarts the Docker
+  daemon and every container, whenever unattended-upgrades runs. The README describes what to weigh.
+- `harden_unattended_reboot` and `harden_unattended_reboot_time` let unattended-upgrades reboot the
+  host when an update such as a kernel needs it, at 02:00 unless set otherwise (DEVOPS-729 S4, S19).
+  Off by default. Both settings go in `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades`,
+  which exists only while one of them is on, so Ubuntu's `50unattended-upgrades` is left as it is.
+- `harden_auth_log_rotations` sets how many weekly rotations of `/var/log/auth.log` to keep
+  (DEVOPS-729 S20). Unset by default, which keeps Ubuntu's 4 and changes nothing. Set, it moves
+  auth.log out of `/etc/logrotate.d/rsyslog` into a logrotate file of its own.
+
+### Changed
+
+- `harden` stops, disables and masks `ModemManager.service` and `udisks2.service` where the host
+  has them, set by the new `harden_masked_units` (DEVOPS-729 S18). Both come with Ubuntu's cloud
+  images and run as root with nothing to do on a Docker host. Set the list to `[]` to keep them.
+  `multipathd` is not in the default, because a host that boots from multipath storage needs it;
+  add `multipathd.service` and `multipathd.socket` on hosts that do not.
+
 ## 2.1.0
 
 ### Added
