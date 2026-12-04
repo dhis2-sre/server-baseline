@@ -24,3 +24,14 @@ harden_docker_daemon_config: /etc/docker/daemon.json
 # 07:00 local time with Ubuntu's apt-daily-upgrade.timer. Containers without a restart policy stay
 # stopped afterwards. Off by default for that reason.
 harden_unattended_upgrades_docker: false
+
+# Lets unattended-upgrades reboot the host when an update asks for it with /var/run/reboot-required,
+# as kernel updates do, at harden_unattended_reboot_time. It checks after every run, including runs
+# with nothing to install, so a host already waiting for a reboot, such as one this role's own
+# upgrade just installed a kernel on, reboots at the next such time after unattended-upgrades runs.
+# It reboots whether or not anyone is logged in. Off by default, which leaves the setting to the
+# distribution, whose default is not to reboot.
+harden_unattended_reboot: false
+
+# Passed to `shutdown -r`, so "now", "+<minutes>" or "hh:mm" in the host's local time.
+harden_unattended_reboot_time: "02:00"

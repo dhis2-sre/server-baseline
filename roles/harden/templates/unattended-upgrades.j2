@@ -8,3 +8,8 @@ Unattended-Upgrade::Origins-Pattern {
 	"origin=Docker,label=Docker CE,archive=${distro_codename},component=stable";
 };
 {% endif %}
+{% if harden_unattended_reboot %}
+
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ harden_unattended_reboot_time }}";
+{% endif %}

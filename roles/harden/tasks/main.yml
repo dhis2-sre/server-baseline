@@ -12,6 +12,13 @@
     regexp: '^\s*\"(APT::Periodic::Unattended-Upgrade)\".*;'
     line: '"APT::Periodic::Unattended-Upgrade" "1";'
 
+# Anything else is written into the drop-in as it is, and shutdown only reads it when the reboot is due.
+- name: Assert the reboot time is one shutdown accepts
+  ansible.builtin.assert:
+    that: harden_unattended_reboot_time is match('^(now|\+[0-9]+|([01]?[0-9]|2[0-3]):[0-5][0-9])$')
+    fail_msg: harden_unattended_reboot_time takes "now", "+<minutes>" or "hh:mm", such as "02:00".
+  when: harden_unattended_reboot
+
 # A drop-in rather than edits to 50unattended-upgrades, which is the distribution's. It sorts after
 # that file, so its settings win, and appends to Origins-Pattern rather than replacing it. Nothing is
 # written while every setting it holds is off, so whatever the host already had stays in charge.
@@ -23,13 +30,13 @@
     group: root
     mode: '0644'
     validate: apt-config --config-file %s dump
-  when: harden_unattended_upgrades_docker
+  when: harden_unattended_upgrades_docker or harden_unattended_reboot
 
 - name: Remove the unattended-upgrades drop-in while nothing in it is on
   ansible.builtin.file:
     path: /etc/apt/apt.conf.d/99-sre-server-unattended-upgrades
     state: absent
-  when: not harden_unattended_upgrades_docker
+  when: not (harden_unattended_upgrades_docker or harden_unattended_reboot)
 
 # The upgrade above can pull in a new openssh-server, whose postinst stops ssh.service. Ubuntu 24.04
 # activates sshd from ssh.socket, so nothing starts the service again until the next new connection,
