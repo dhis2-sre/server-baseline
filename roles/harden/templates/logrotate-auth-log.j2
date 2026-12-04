@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# Taken out of /etc/logrotate.d/rsyslog, whose options it keeps apart from the number of rotations.
+/var/log/auth.log
+{
+	rotate {{ harden_auth_log_rotations }}
+	weekly
+	missingok
+	notifempty
+	compress
+	delaycompress
+	postrotate
+		/usr/lib/rsyslog/rsyslog-rotate
+	endscript
+}

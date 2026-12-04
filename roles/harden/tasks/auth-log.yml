@@ -1,0 +1,71 @@
+# Retention for /var/log/auth.log. On 24.04 and 26.04 alike, rsyslog writes it, from
+# /etc/rsyslog.d/50-default.conf, and /etc/logrotate.d/rsyslog rotates it weekly and keeps 4, in one
+# stanza shared with syslog, kern.log and the other rsyslog logs. logrotate fails with "duplicate log
+# entry" when two stanzas name the same file, so a stanza of this role's own only works with auth.log
+# taken out of the distribution's. Nothing here changes a host while harden_auth_log_rotations is
+# unset and this role has never rotated auth.log itself.
+
+- name: Assert harden_auth_log_rotations is a whole number above 0
+  ansible.builtin.assert:
+    that: harden_auth_log_rotations | string is match('^[1-9][0-9]*$')
+    fail_msg: harden_auth_log_rotations takes the number of weekly rotations to keep, such as 13, or null for the distribution's.
+  when: harden_auth_log_rotations is not none
+
+- name: Check for the distribution's rsyslog rotation
+  ansible.builtin.stat:
+    path: /etc/logrotate.d/rsyslog
+  register: harden_rsyslog_logrotate
+
+- name: Check for this role's auth.log rotation
+  ansible.builtin.stat:
+    path: /etc/logrotate.d/sre-server-auth-log
+  register: harden_auth_log_logrotate
+
+# Out of the distribution's stanza first, so the two never list auth.log at the same time.
+- name: Rotate auth.log on its own schedule
+  when:
+    - harden_auth_log_rotations is not none
+    - harden_rsyslog_logrotate.stat.exists
+  block:
+    - name: Take auth.log out of the distribution's rsyslog rotation
+      ansible.builtin.lineinfile:
+        path: /etc/logrotate.d/rsyslog
+        regexp: '^\s*/var/log/auth\.log\s*$'
+        state: absent
+
+    - name: Rotate auth.log with its own retention
+      ansible.builtin.template:
+        src: logrotate-auth-log.j2
+        dest: /etc/logrotate.d/sre-server-auth-log
+        owner: root
+        group: root
+        mode: '0644'
+
+- name: Hand auth.log back to the distribution's rsyslog rotation
+  when:
+    - harden_auth_log_rotations is none
+    - harden_auth_log_logrotate.stat.exists
+  block:
+    - name: Remove this role's auth.log rotation
+      ansible.builtin.file:
+        path: /etc/logrotate.d/sre-server-auth-log
+        state: absent
+
+    # Back after kern.log, where Ubuntu lists it, so the file matches the package's again and dpkg
+    # stops treating it as changed.
+    - name: Put auth.log back in the distribution's rsyslog rotation
+      ansible.builtin.replace:
+        path: /etc/logrotate.d/rsyslog
+        regexp: '^(/var/log/kern\.log\n)(?!/var/log/auth\.log$)'
+        replace: '\1/var/log/auth.log\n'
+      when: harden_rsyslog_logrotate.stat.exists
+
+    # A file without kern.log gets it ahead of the stanza's opening brace instead, which keeps it in
+    # the list of files rather than after it. A no-op when the task above put it back.
+    - name: Put auth.log back in the distribution's rsyslog rotation without kern.log
+      ansible.builtin.lineinfile:
+        path: /etc/logrotate.d/rsyslog
+        line: /var/log/auth.log
+        insertbefore: '^\{'
+        firstmatch: true
+      when: harden_rsyslog_logrotate.stat.exists

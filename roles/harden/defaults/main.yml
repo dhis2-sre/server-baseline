@@ -49,3 +49,11 @@ harden_unattended_reboot_time: "02:00"
 harden_masked_units:
   - ModemManager.service
   - udisks2.service
+
+# How many weekly rotations of /var/log/auth.log to keep. Unset leaves auth.log to the distribution's
+# /etc/logrotate.d/rsyslog, which keeps 4 on 24.04 and 26.04. Set, the role takes auth.log out of that
+# file and rotates it from /etc/logrotate.d/sre-server-auth-log instead; unsetting it again puts it
+# back. That edits a file the rsyslog package owns, so if a later rsyslog changes the file too,
+# unattended-upgrades holds rsyslog back for the conffile question and the next run of this role,
+# whose upgrade keeps the edited file, installs it.
+harden_auth_log_rotations: null

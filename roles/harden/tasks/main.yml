@@ -227,6 +227,9 @@
     state: started
     enabled: true
 
+- name: Keep auth.log for harden_auth_log_rotations weeks
+  ansible.builtin.import_tasks: auth-log.yml
+
 # Written to a drop-in rather than /etc/sysctl.conf, which Ubuntu 26.04 no longer reads at boot. The
 # name sorts after Ubuntu's own sysctl.d files, such as 10-network-security.conf on 24.04 and
 # 55-network-security.conf on 26.04, which set rp_filter to 2, so these values win at boot.
