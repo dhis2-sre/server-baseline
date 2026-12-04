@@ -164,6 +164,27 @@
     masked: true
   when: "'apport.service' in ansible_facts.services"
 
+# Read with systemd_service rather than from the service facts above, which list services only and so
+# would skip a socket such as multipathd.socket. Asking about a unit the host does not have is not an
+# error; its LoadState is not-found.
+- name: Read the units to mask
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+  loop: "{{ harden_masked_units }}"
+  register: harden_masked_units_status
+
+# Masked as well as disabled, so neither D-Bus activation nor a package upgrade starts them again.
+- name: Stop, disable and mask units the host has no use for
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop: "{{ harden_masked_units_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.status.LoadState != 'not-found'
+
 # Secure /tmp
 - name: Secure /tmp partition
   ansible.posix.mount:

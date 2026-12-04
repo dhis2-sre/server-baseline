@@ -35,3 +35,17 @@ harden_unattended_reboot: false
 
 # Passed to `shutdown -r`, so "now", "+<minutes>" or "hh:mm" in the host's local time.
 harden_unattended_reboot_time: "02:00"
+
+# systemd units from the cloud image that a headless Docker host has no use for, which run as root.
+# Each one the host has is stopped, disabled and masked; units it does not have are skipped. Taking a
+# unit off the list does not unmask it again: run `systemctl unmask` and `systemctl enable --now`.
+# ModemManager drives mobile broadband modems. udisks2 manages disks over D-Bus for desktop tools;
+# Docker, cloud-init and this collection do not use it. Outside the desktop packages, only fwupd
+# wants it, as a recommendation, to find the EFI system partition for UEFI capsule firmware updates,
+# which stop working with it masked. A cloud VM's firmware is the provider's to update anyway.
+# On hosts that do not boot from or mount multipath storage, add multipathd.service and
+# multipathd.socket. They are not in the default because a host that does use multipath storage
+# loses it, and may not boot.
+harden_masked_units:
+  - ModemManager.service
+  - udisks2.service
