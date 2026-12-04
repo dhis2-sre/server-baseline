@@ -16,3 +16,11 @@ docker_user: "{{ ansible_user }}"
 
 # The Docker daemon config the hardening keys are merged into. Only the tests point it elsewhere.
 harden_docker_daemon_config: /etc/docker/daemon.json
+
+# Lets unattended-upgrades install updates from Docker's apt repository, which bootstrap adds and
+# which Ubuntu's own allowed origins do not cover, so Docker Engine, containerd and the compose plugin
+# otherwise only update when someone runs apt. Turning it on means an update restarts the Docker
+# daemon, and with it every container, whenever unattended-upgrades runs, which is between 06:00 and
+# 07:00 local time with Ubuntu's apt-daily-upgrade.timer. Containers without a restart policy stay
+# stopped afterwards. Off by default for that reason.
+harden_unattended_upgrades_docker: false

@@ -12,6 +12,25 @@
     regexp: '^\s*\"(APT::Periodic::Unattended-Upgrade)\".*;'
     line: '"APT::Periodic::Unattended-Upgrade" "1";'
 
+# A drop-in rather than edits to 50unattended-upgrades, which is the distribution's. It sorts after
+# that file, so its settings win, and appends to Origins-Pattern rather than replacing it. Nothing is
+# written while every setting it holds is off, so whatever the host already had stays in charge.
+- name: Configure unattended-upgrades
+  ansible.builtin.template:
+    src: unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/99-sre-server-unattended-upgrades
+    owner: root
+    group: root
+    mode: '0644'
+    validate: apt-config --config-file %s dump
+  when: harden_unattended_upgrades_docker
+
+- name: Remove the unattended-upgrades drop-in while nothing in it is on
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/99-sre-server-unattended-upgrades
+    state: absent
+  when: not harden_unattended_upgrades_docker
+
 # The upgrade above can pull in a new openssh-server, whose postinst stops ssh.service. Ubuntu 24.04
 # activates sshd from ssh.socket, so nothing starts the service again until the next new connection,
 # and systemd removes the unit's RuntimeDirectory, /run/sshd, when it stops. The `sshd -t` validation
