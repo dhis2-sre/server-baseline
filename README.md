@@ -123,7 +123,7 @@ Every variable has a default. Override in `group_vars/all.yml`.
 | `harden_unattended_upgrades_docker` | `false` | harden | Lets unattended-upgrades install updates from Docker's apt repository. Each such update restarts the Docker daemon and every container; see [Updates and reboots](#updates-and-reboots) |
 | `harden_unattended_reboot` | `false` | harden | Lets unattended-upgrades reboot the host when an update, such as a kernel, needs it |
 | `harden_unattended_reboot_time` | `"02:00"` | harden | When that reboot happens, in a form `shutdown -r` takes: `now`, `+<minutes>` or `hh:mm` in the host's time zone |
-| `harden_masked_units` | `[ ModemManager.service, udisks2.service ]` | harden | systemd units to stop, disable and mask, where the host has them. Add `multipathd.service` and `multipathd.socket` on hosts without multipath storage |
+| `harden_masked_units` | `[]` | harden | systemd units to stop, disable and mask, where the host has them. `[ ModemManager.service, udisks2.service ]` is the suggested value for a headless cloud Docker host; add `multipathd.service` and `multipathd.socket` only on hosts without multipath storage |
 | `harden_auth_log_rotations` | unset | harden | Weekly rotations of `/var/log/auth.log` to keep. Unset leaves Ubuntu's 4 |
 | `firewall_allowed_ports` | `[ 80, 443 ]` | firewall | TCP ports reachable from outside, both for services on the host and for published container ports. Leave SSH out: `firewall` opens `ssh_port`, and the port the play is connected on, by itself |
 | `firewall_allowed_udp_ports` | `[ 51820 ]` | firewall | UDP ports, opened the same way. 51820 is WireGuard |
@@ -250,13 +250,15 @@ builds the collection and attaches the tarball to a GitHub release.
 - **sshd moves to `ssh_port`, 822 by default, over two runs.** The first keeps the port it connected
   on open as well. Open `ssh_port` in any provider firewall and set `ansible_port` to it, and the
   second run closes the old port. Any other `Port` line in `sshd_config` or a drop-in fails the run.
-- **ModemManager and udisks2 are stopped, disabled and masked** where the host has them
-  (`harden_masked_units`). Both come with Ubuntu's cloud images and run as root. Docker, cloud-init
-  and this collection do not use udisks2; fwupd recommends it to find the EFI system partition, so
-  UEFI capsule firmware updates stop working, which on a cloud VM are the provider's business anyway.
-  Add `multipathd.service` and `multipathd.socket` on hosts that do not use multipath storage. They
-  are not in the default, because a host that boots from multipath storage would not come back up.
-  Taking a unit off the list does not unmask it; `systemctl unmask` it and enable it again by hand.
+- **`harden_masked_units` stops, disables and masks the units you list**, where the host has them.
+  It is empty by default. On a headless cloud Docker host, the suggested value is
+  `[ ModemManager.service, udisks2.service ]`: both come with Ubuntu's cloud images and run as root
+  with nothing to do there. Docker, cloud-init and this collection do not use udisks2; fwupd
+  recommends it to find the EFI system partition, so UEFI capsule firmware updates stop working,
+  which on a cloud VM are the provider's business anyway. On hosts that do not use multipath storage,
+  `multipathd.service` and `multipathd.socket` can be added too, but never where multipath storage is
+  in use: a host that boots from it would not come back up. Taking a unit off the list does not
+  unmask it; `systemctl unmask` it and enable it again by hand.
 - **`harden_auth_log_rotations` edits a file the rsyslog package owns.** On 24.04 and 26.04,
   `/etc/logrotate.d/rsyslog` rotates `/var/log/auth.log` weekly, keeping 4, in one stanza with the
   other rsyslog logs, and logrotate fails on a log listed twice. So setting the variable moves

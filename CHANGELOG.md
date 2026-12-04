@@ -8,6 +8,9 @@ patches without rereading their group_vars.
 
 ## Unreleased
 
+Every new variable is off, unset or empty by default, so a consumer that sets none of them sees no
+change on its next run.
+
 ### Added
 
 - `harden_unattended_upgrades_docker` lets unattended-upgrades install updates from Docker's apt
@@ -21,14 +24,11 @@ patches without rereading their group_vars.
 - `harden_auth_log_rotations` sets how many weekly rotations of `/var/log/auth.log` to keep
   (DEVOPS-729 S20). Unset by default, which keeps Ubuntu's 4 and changes nothing. Set, it moves
   auth.log out of `/etc/logrotate.d/rsyslog` into a logrotate file of its own.
-
-### Changed
-
-- `harden` stops, disables and masks `ModemManager.service` and `udisks2.service` where the host
-  has them, set by the new `harden_masked_units` (DEVOPS-729 S18). Both come with Ubuntu's cloud
-  images and run as root with nothing to do on a Docker host. Set the list to `[]` to keep them.
-  `multipathd` is not in the default, because a host that boots from multipath storage needs it;
-  add `multipathd.service` and `multipathd.socket` on hosts that do not.
+- `harden_masked_units` lists systemd units to stop, disable and mask where the host has them
+  (DEVOPS-729 S18). Empty by default. `[ ModemManager.service, udisks2.service ]` is the suggested
+  value for a headless cloud Docker host: both come with Ubuntu's cloud images and run as root with
+  nothing to do there. `multipathd.service` and `multipathd.socket` can be added on hosts that do
+  not use multipath storage, never on one that boots from it.
 
 ## 2.1.0
 
