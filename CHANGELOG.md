@@ -17,6 +17,12 @@ change on its next run.
   repository, which it otherwise leaves alone, so Docker Engine, containerd and the compose plugin
   never update on their own (DEVOPS-729 S4). Off by default: each such update restarts the Docker
   daemon and every container, whenever unattended-upgrades runs. The README describes what to weigh.
+- `bootstrap_docker_major_version` holds `docker-ce`, `docker-ce-cli` and
+  `docker-ce-rootless-extras` on one Docker Engine major, such as 29, so that neither
+  unattended-upgrades nor any other upgrade crosses into the next major on its own (DEVOPS-729 S4).
+  It is an apt preference, `/etc/apt/preferences.d/sre-server-docker.pref`, written before Docker is
+  installed, and it never downgrades a host already on a newer major. Unset by default, which writes
+  nothing.
 - `harden_unattended_reboot` and `harden_unattended_reboot_time` let unattended-upgrades reboot the
   host when an update such as a kernel needs it, at 02:00 unless set otherwise (DEVOPS-729 S4, S19).
   Off by default. Both settings go in `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades`,

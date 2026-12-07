@@ -117,6 +117,7 @@ Every variable has a default. Override in `group_vars/all.yml`.
 | `docker_user_ssh_key` | none | bootstrap | Optional public key for a dedicated operator account |
 | `docker_user_groups` | `[ sudo ]` | bootstrap | Supplementary groups a dedicated `docker_user` is added to. `[]` adds none |
 | `deploy_dir` | `/opt/deploy` | bootstrap | Directory owned by `docker_user`. Point it wherever your project expects its checkout |
+| `bootstrap_docker_major_version` | unset | bootstrap | Docker Engine major version to stay on, such as `29`. Never downgrades a host already on a newer major; see [Updates and reboots](#updates-and-reboots) |
 | `bootstrap_packages` | see defaults | bootstrap | Base packages. Includes `make` because one consumer drives its compose stacks with a Makefile on the host, and `python3-debian` because the repository module needs it |
 | `allowed_ssh_users` | `[ ubuntu ]` | harden | SSH `AllowUsers`. `docker_user` is appended automatically |
 | `ssh_port` | `822` | harden, firewall | Port sshd listens on, and `firewall` opens it on its own. Keep it below 1024, so only root can bind it |
@@ -160,8 +161,8 @@ Operators are deliberately **not** added to the root equivalent `docker` group. 
 ## Updates and reboots
 
 `harden` turns on Ubuntu's unattended-upgrades, which installs updates from Ubuntu's release and
-security pockets once a day, between 06:00 and 07:00 in the host's time zone. Two things it does not do unless you
-ask, both written to `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades` rather than into
+security pockets once a day, between 06:00 and 07:00 in the host's time zone. Two things it does
+not do unless you ask, both written to `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades` rather than into
 Ubuntu's `50unattended-upgrades`:
 
 - **Docker updates.** Docker Engine, containerd and the compose plugin come from Docker's own
@@ -180,14 +181,29 @@ Ubuntu's `50unattended-upgrades`:
 
 Turning either off again removes its setting from the drop-in, and the file goes when both are off.
 
-The role does not touch two Docker settings you may want alongside Docker updates:
+With Docker updates on, **`bootstrap_docker_major_version` is what keeps a major Docker upgrade a
+deliberate step.** Set to a major such as `29`, `bootstrap` writes
+`/etc/apt/preferences.d/sre-server-docker.pref`, which makes the newest release of that major the
+install candidate for `docker-ce`, `docker-ce-cli` and `docker-ce-rootless-extras`, even with a newer
+major in the repository. It is written before Docker is installed, so a fresh host starts on that
+major, and it holds for every upgrade after, whether `harden`'s, unattended-upgrades' or one run by
+hand. containerd, the compose plugin and buildx are versioned apart from Docker Engine and are not
+pinned. Things to know about it:
 
-- **`live-restore`** in `daemon.json` keeps containers running while the daemon restarts, so an
-  update does not stop them, but Docker supports it only across patch releases, not major version
-  upgrades, and not for Swarm services. `harden` keeps keys it does not manage in `daemon.json`.
-- **Pinning a major version** with an apt preference limits updates to patch releases, which Docker
-  documents as backward compatible within their major and minor version, but the pin is yours to
-  move, and nothing tells you when the pinned version stops receiving fixes.
+- **Moving to the next major** means raising the variable and running the playbook again. Unsetting
+  it removes the pin, and the next upgrade takes the host to the newest major.
+- **It never downgrades.** On a host already on a newer major than the pin, apt passes over the
+  pinned versions, so the pin does nothing there and Docker updates as if it were unset. The same
+  happens when the repository has no release of that major for the host's Ubuntu release, as with
+  any major older than 29 on 26.04 at the time of writing.
+- **A host left on an old major eventually stops receiving Docker fixes.** Docker's installation
+  documentation gives no period for which a major keeps getting them, so watch Docker's release notes
+  and move the pin.
+
+The role does not touch `live-restore` in `daemon.json`, which you may want alongside Docker
+updates. It keeps containers running while the daemon restarts, so an update does not stop them,
+but Docker supports it only across patch releases, not major version upgrades, and not for Swarm
+services. `harden` keeps keys it does not manage in `daemon.json`.
 
 ## Versioning
 
