@@ -20,6 +20,16 @@ docker_user_groups:
 # deploys. Set it to wherever your project expects its checkout.
 deploy_dir: /opt/deploy
 
+# The Docker Engine major version to stay on, such as 29. Unset, Docker installs and updates to
+# whatever is newest in Docker's repository, and a pin an earlier run wrote is removed. Set, apt
+# prefers the newest release of that major, on the first install and on every upgrade after it, by
+# hand, by harden's upgrade or by unattended-upgrades, so moving to the next major only happens when
+# this is raised and the playbook runs again. The pin never downgrades: apt passes over a pinned
+# version older than the one installed, so on a host already on a newer major the pin does nothing,
+# and Docker keeps updating there as if it were unset. Likewise, a major the repository does not have
+# for the host's Ubuntu release matches nothing, and the newest Docker is installed.
+bootstrap_docker_major_version: null
+
 # `make` is here because one consumer drives its compose stacks with a Makefile
 # on the host. Consumers that do not can trim the list.
 bootstrap_packages:

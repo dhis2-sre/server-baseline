@@ -25,6 +25,29 @@
     signed_by: https://download.docker.com/linux/ubuntu/gpg
     state: present
 
+# The pin is written before Docker is installed, so a fresh host's first install already lands on
+# the pinned major, and it is rewritten on every run, so it applies to hosts that already have Docker.
+- name: Assert bootstrap_docker_major_version is a whole number above 0
+  ansible.builtin.assert:
+    that: bootstrap_docker_major_version | string is match('^[1-9][0-9]*$')
+    fail_msg: bootstrap_docker_major_version takes a Docker Engine major version, such as 29, or null for no pin.
+  when: bootstrap_docker_major_version is not none
+
+- name: Pin Docker Engine to bootstrap_docker_major_version
+  ansible.builtin.template:
+    src: docker-pin.pref.j2
+    dest: /etc/apt/preferences.d/sre-server-docker.pref
+    owner: root
+    group: root
+    mode: '0644'
+  when: bootstrap_docker_major_version is not none
+
+- name: Remove the Docker Engine pin while bootstrap_docker_major_version is unset
+  ansible.builtin.file:
+    path: /etc/apt/preferences.d/sre-server-docker.pref
+    state: absent
+  when: bootstrap_docker_major_version is none
+
 - name: Install Docker and Compose
   ansible.builtin.apt:
     name:

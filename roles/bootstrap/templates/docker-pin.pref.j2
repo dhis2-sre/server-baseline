@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+#
+# docker-ce, docker-ce-cli and docker-ce-rootless-extras are built together and carry the Engine
+# version, 5:<major>.<minor>.<patch>. containerd.io, docker-compose-plugin and docker-buildx-plugin
+# are versioned on their own, so an Engine major means nothing for them and they are left unpinned.
+#
+# 999 is above the 500 every other version from the repository gets, and the 990 of a configured
+# default release, so the newest release of this major is the candidate even with a newer major in
+# the repository. It stays below 1000, the priority from which apt downgrades an installed package.
+Package: docker-ce docker-ce-cli docker-ce-rootless-extras
+Pin: version 5:{{ bootstrap_docker_major_version }}.*
+Pin-Priority: 999
