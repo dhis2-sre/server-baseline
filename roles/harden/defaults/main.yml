@@ -16,3 +16,49 @@ docker_user: "{{ ansible_user }}"
 
 # The Docker daemon config the hardening keys are merged into. Only the tests point it elsewhere.
 harden_docker_daemon_config: /etc/docker/daemon.json
+
+# Lets unattended-upgrades install updates from Docker's apt repository, which bootstrap adds and
+# which Ubuntu's own allowed origins do not cover, so Docker Engine, containerd and the compose plugin
+# otherwise only update when someone runs apt. Turning it on means an update restarts the Docker
+# daemon, and with it every container, whenever unattended-upgrades runs, which is between 06:00 and
+# 07:00 local time with Ubuntu's apt-daily-upgrade.timer. Containers without a restart policy stay
+# stopped afterwards. Off by default for that reason.
+harden_unattended_upgrades_docker: false
+
+# Lets unattended-upgrades reboot the host when an update asks for it with /var/run/reboot-required,
+# as kernel updates do, at harden_unattended_reboot_time. It checks after every run, including runs
+# with nothing to install, so a host already waiting for a reboot, such as one this role's own
+# upgrade just installed a kernel on, reboots at the next such time after unattended-upgrades runs.
+# It reboots whether or not anyone is logged in. Off by default, which leaves the setting to the
+# distribution, whose default is not to reboot.
+harden_unattended_reboot: false
+
+# Passed to `shutdown -r`, so "now", "+<minutes>" or "hh:mm" in the host's local time.
+harden_unattended_reboot_time: "02:00"
+
+# systemd units to stop, disable and mask. Each one the host has is masked; units it does not have
+# are skipped. Empty by default, so the role masks nothing. Taking a unit off the list does not
+# unmask it again: run `systemctl unmask` and `systemctl enable --now`.
+# Ubuntu's cloud images run two services as root that a headless cloud Docker host has no use for,
+# and this is the suggested value there:
+#
+#   harden_masked_units:
+#     - ModemManager.service
+#     - udisks2.service
+#
+# ModemManager drives mobile broadband modems. udisks2 manages disks over D-Bus for desktop tools;
+# Docker, cloud-init and this collection do not use it. Outside the desktop packages, only fwupd
+# wants it, as a recommendation, to find the EFI system partition for UEFI capsule firmware updates,
+# which stop working with it masked. A cloud VM's firmware is the provider's to update anyway.
+# On hosts that do not boot from or mount multipath storage, multipathd.service and
+# multipathd.socket can be added too. Leave them out anywhere multipath storage is in use: the host
+# loses it, and may not boot.
+harden_masked_units: [ ]
+
+# How many weekly rotations of /var/log/auth.log to keep. Unset leaves auth.log to the distribution's
+# /etc/logrotate.d/rsyslog, which keeps 4 on 24.04 and 26.04. Set, the role takes auth.log out of that
+# file and rotates it from /etc/logrotate.d/sre-server-auth-log instead; unsetting it again puts it
+# back. That edits a file the rsyslog package owns, so if a later rsyslog changes the file too,
+# unattended-upgrades holds rsyslog back for the conffile question and the next run of this role,
+# whose upgrade keeps the edited file, installs it.
+harden_auth_log_rotations: null

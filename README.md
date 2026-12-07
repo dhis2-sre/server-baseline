@@ -26,7 +26,7 @@ namespace, and the same applies.
 |---|---|
 | `sre.server.bootstrap` | Base packages, Docker Engine and the compose plugin from Docker's apt repository, the operator account, and `deploy_dir` |
 | `sre.server.firewall` | Default deny ufw for services on the host, and a default deny `DOCKER-USER` chain for published container ports, both opening only the ports you list, plus a drop of TCP packets that carry IPv4 header options |
-| `sre.server.harden` | SSH, kernel, AppArmor, fail2ban and Docker daemon hardening, including user namespace remapping |
+| `sre.server.harden` | SSH, kernel, AppArmor, fail2ban and Docker daemon hardening, including user namespace remapping, plus unattended-upgrades, unused cloud image services and auth.log retention |
 | `sre.server.baseline` | All three of the above, in that order. No tasks of its own |
 
 The order matters: `bootstrap` installs the Docker Engine, `firewall` locks down the host and the
@@ -117,9 +117,15 @@ Every variable has a default. Override in `group_vars/all.yml`.
 | `docker_user_ssh_key` | none | bootstrap | Optional public key for a dedicated operator account |
 | `docker_user_groups` | `[ sudo ]` | bootstrap | Supplementary groups a dedicated `docker_user` is added to. `[]` adds none |
 | `deploy_dir` | `/opt/deploy` | bootstrap | Directory owned by `docker_user`. Point it wherever your project expects its checkout |
+| `bootstrap_docker_major_version` | unset | bootstrap | Docker Engine major version to stay on, such as `29`. Never downgrades a host already on a newer major; see [Updates and reboots](#updates-and-reboots) |
 | `bootstrap_packages` | see defaults | bootstrap | Base packages. Includes `make` because one consumer drives its compose stacks with a Makefile on the host, and `python3-debian` because the repository module needs it |
 | `allowed_ssh_users` | `[ ubuntu ]` | harden | SSH `AllowUsers`. `docker_user` is appended automatically |
 | `ssh_port` | `822` | harden, firewall | Port sshd listens on, and `firewall` opens it on its own. Keep it below 1024, so only root can bind it |
+| `harden_unattended_upgrades_docker` | `false` | harden | Lets unattended-upgrades install updates from Docker's apt repository. Each such update restarts the Docker daemon and every container; see [Updates and reboots](#updates-and-reboots) |
+| `harden_unattended_reboot` | `false` | harden | Lets unattended-upgrades reboot the host when an update, such as a kernel, needs it |
+| `harden_unattended_reboot_time` | `"02:00"` | harden | When that reboot happens, in a form `shutdown -r` takes: `now`, `+<minutes>` or `hh:mm` in the host's time zone |
+| `harden_masked_units` | `[]` | harden | systemd units to stop, disable and mask, where the host has them. `[ ModemManager.service, udisks2.service ]` is the suggested value for a headless cloud Docker host; add `multipathd.service` and `multipathd.socket` only on hosts without multipath storage |
+| `harden_auth_log_rotations` | unset | harden | Weekly rotations of `/var/log/auth.log` to keep. Unset leaves Ubuntu's 4 |
 | `firewall_allowed_ports` | `[ 80, 443 ]` | firewall | TCP ports reachable from outside, both for services on the host and for published container ports. Leave SSH out: `firewall` opens `ssh_port`, and the port the play is connected on, by itself |
 | `firewall_allowed_udp_ports` | `[ 51820 ]` | firewall | UDP ports, opened the same way. 51820 is WireGuard |
 | `firewall_docker_bridges` | `[ docker0, br-+ ]` | firewall | Bridges containers sit on. Traffic leaving them is allowed, so containers reach the internet and each other. Add any network named with `com.docker.network.bridge.name`, or its containers can reach only listed ports |
@@ -151,6 +157,56 @@ closing 80 a deliberate choice:
 
 Operators are deliberately **not** added to the root equivalent `docker` group. Give them a scoped
 `sudo` rule for the command they need instead.
+
+## Updates and reboots
+
+`harden` turns on Ubuntu's unattended-upgrades, which installs updates from Ubuntu's release and
+security pockets once a day, between 06:00 and 07:00 in the host's time zone. Two things it does
+not do unless you ask, both written to `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades` rather than into
+Ubuntu's `50unattended-upgrades`:
+
+- **Docker updates.** Docker Engine, containerd and the compose plugin come from Docker's own
+  repository, which unattended-upgrades leaves alone, so they update only when `harden` runs its own
+  upgrade or someone runs apt. `harden_unattended_upgrades_docker: true` adds the repository to the
+  allowed origins. **An update to `docker-ce` or `containerd.io` restarts the Docker daemon, and with
+  it every container on the host, at whatever time unattended-upgrades runs, with nobody watching.**
+  Containers without a restart policy are not started again. `apt-cache policy` should list the
+  repository as `o=Docker,a=<codename>,l=Docker CE,c=stable`, which is what the pattern matches, and
+  `unattended-upgrade --dry-run --debug` prints the allowed origins it ended up with.
+- **Reboots.** Kernel updates are installed but take effect only after a reboot, which nothing
+  schedules. `harden_unattended_reboot: true` lets unattended-upgrades reboot the host when an update
+  leaves `/var/run/reboot-required` behind, at `harden_unattended_reboot_time`. It reboots with users
+  logged in, and a host already waiting for a reboot when you turn it on reboots at the next such time
+  after unattended-upgrades runs.
+
+Turning either off again removes its setting from the drop-in, and the file goes when both are off.
+
+With Docker updates on, **`bootstrap_docker_major_version` is what keeps a major Docker upgrade a
+deliberate step.** Set to a major such as `29`, `bootstrap` writes
+`/etc/apt/preferences.d/sre-server-docker.pref`, which makes the newest release of that major the
+install candidate for `docker-ce`, `docker-ce-cli` and `docker-ce-rootless-extras`, even with a newer
+major in the repository. It is written before Docker is installed, so a fresh host starts on that
+major, and it holds for every upgrade after, whether `harden`'s, unattended-upgrades' or one run by
+hand. containerd, the compose plugin and buildx are versioned apart from Docker Engine and are not
+pinned. Things to know about it:
+
+- **Moving to the next major** means raising the variable and running the playbook again. Unsetting
+  it removes the pin, and the next upgrade takes the host to the newest major.
+- **It never downgrades.** On a host already on a newer major than the pin, apt passes over the
+  pinned versions, so the pin does nothing there and Docker updates as if it were unset.
+- **A major the repository does not offer fails the run**, before Docker is installed or upgraded,
+  whether it is a typo or a major Docker does not build for the host's Ubuntu release, such as any
+  major older than 29 on 26.04 at the time of writing. The message lists the majors that are
+  available. Without that check, apt would ignore a pin that matches nothing and install the newest
+  Docker.
+- **A host left on an old major eventually stops receiving Docker fixes.** Docker's installation
+  documentation gives no period for which a major keeps getting them, so watch Docker's release notes
+  and move the pin.
+
+The role does not touch `live-restore` in `daemon.json`, which you may want alongside Docker
+updates. It keeps containers running while the daemon restarts, so an update does not stop them,
+but Docker supports it only across patch releases, not major version upgrades, and not for Swarm
+services. `harden` keeps keys it does not manage in `daemon.json`.
 
 ## Versioning
 
@@ -213,6 +269,22 @@ builds the collection and attaches the tarball to a GitHub release.
 - **sshd moves to `ssh_port`, 822 by default, over two runs.** The first keeps the port it connected
   on open as well. Open `ssh_port` in any provider firewall and set `ansible_port` to it, and the
   second run closes the old port. Any other `Port` line in `sshd_config` or a drop-in fails the run.
+- **`harden_masked_units` stops, disables and masks the units you list**, where the host has them.
+  It is empty by default. On a headless cloud Docker host, the suggested value is
+  `[ ModemManager.service, udisks2.service ]`: both come with Ubuntu's cloud images and run as root
+  with nothing to do there. Docker, cloud-init and this collection do not use udisks2; fwupd
+  recommends it to find the EFI system partition, so UEFI capsule firmware updates stop working,
+  which on a cloud VM are the provider's business anyway. On hosts that do not use multipath storage,
+  `multipathd.service` and `multipathd.socket` can be added too, but never where multipath storage is
+  in use: a host that boots from it would not come back up. Taking a unit off the list does not
+  unmask it; `systemctl unmask` it and enable it again by hand.
+- **`harden_auth_log_rotations` edits a file the rsyslog package owns.** On 24.04 and 26.04,
+  `/etc/logrotate.d/rsyslog` rotates `/var/log/auth.log` weekly, keeping 4, in one stanza with the
+  other rsyslog logs, and logrotate fails on a log listed twice. So setting the variable moves
+  auth.log out of that stanza into `/etc/logrotate.d/sre-server-auth-log`, with the same options and
+  your number of rotations, and unsetting it moves it back. While the file differs from the package's,
+  an rsyslog update that changes it too waits for a conffile answer, which unattended-upgrades does
+  not give, so rsyslog is held back until the next run of `harden`, whose upgrade keeps your version.
 
 ## Development
 

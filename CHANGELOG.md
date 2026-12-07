@@ -6,6 +6,37 @@ The collection follows [semantic versioning](https://semver.org). A breaking cha
 variables or to what it does to a host is a major version, so consumers pinning `v1.x` can take
 patches without rereading their group_vars.
 
+## Unreleased
+
+Every new variable is off, unset or empty by default, so a consumer that sets none of them sees no
+change on its next run.
+
+### Added
+
+- `harden_unattended_upgrades_docker` lets unattended-upgrades install updates from Docker's apt
+  repository, which it otherwise leaves alone, so Docker Engine, containerd and the compose plugin
+  never update on their own (DEVOPS-729 S4). Off by default: each such update restarts the Docker
+  daemon and every container, whenever unattended-upgrades runs. The README describes what to weigh.
+- `bootstrap_docker_major_version` holds `docker-ce`, `docker-ce-cli` and
+  `docker-ce-rootless-extras` on one Docker Engine major, such as 29, so that neither
+  unattended-upgrades nor any other upgrade crosses into the next major on its own (DEVOPS-729 S4).
+  It is an apt preference, `/etc/apt/preferences.d/sre-server-docker.pref`, written before Docker is
+  installed, and it never downgrades a host already on a newer major. A major the repository does
+  not offer for the host's Ubuntu release fails the run, listing the majors that are, rather than
+  being ignored by apt. Unset by default, which writes nothing.
+- `harden_unattended_reboot` and `harden_unattended_reboot_time` let unattended-upgrades reboot the
+  host when an update such as a kernel needs it, at 02:00 unless set otherwise (DEVOPS-729 S4, S19).
+  Off by default. Both settings go in `/etc/apt/apt.conf.d/99-sre-server-unattended-upgrades`,
+  which exists only while one of them is on, so Ubuntu's `50unattended-upgrades` is left as it is.
+- `harden_auth_log_rotations` sets how many weekly rotations of `/var/log/auth.log` to keep
+  (DEVOPS-729 S20). Unset by default, which keeps Ubuntu's 4 and changes nothing. Set, it moves
+  auth.log out of `/etc/logrotate.d/rsyslog` into a logrotate file of its own.
+- `harden_masked_units` lists systemd units to stop, disable and mask where the host has them
+  (DEVOPS-729 S18). Empty by default. `[ ModemManager.service, udisks2.service ]` is the suggested
+  value for a headless cloud Docker host: both come with Ubuntu's cloud images and run as root with
+  nothing to do there. `multipathd.service` and `multipathd.socket` can be added on hosts that do
+  not use multipath storage, never on one that boots from it.
+
 ## 2.1.0
 
 ### Added

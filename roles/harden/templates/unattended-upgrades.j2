@@ -1,0 +1,15 @@
+// {{ ansible_managed }}
+{% if harden_unattended_upgrades_docker %}
+
+// Docker's repository, matched on the Origin and Label fields of its Release file and on the suite
+// and component bootstrap adds. Check it with `apt-cache policy`, which lists the repository as
+// "release o=Docker,a=<codename>,l=Docker CE,c=stable".
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Docker,label=Docker CE,archive=${distro_codename},component=stable";
+};
+{% endif %}
+{% if harden_unattended_reboot %}
+
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ harden_unattended_reboot_time }}";
+{% endif %}
