@@ -26,8 +26,9 @@ deploy_dir: /opt/deploy
 # hand, by harden's upgrade or by unattended-upgrades, so moving to the next major only happens when
 # this is raised and the playbook runs again. The pin never downgrades: apt passes over a pinned
 # version older than the one installed, so on a host already on a newer major the pin does nothing,
-# and Docker keeps updating there as if it were unset. Likewise, a major the repository does not have
-# for the host's Ubuntu release matches nothing, and the newest Docker is installed.
+# and Docker keeps updating there as if it were unset. A major the repository does not have for the
+# host's Ubuntu release, such as a typo, fails the run before Docker is installed or upgraded, and the
+# message lists the majors that are available.
 bootstrap_docker_major_version: null
 
 # `make` is here because one consumer drives its compose stacks with a Makefile

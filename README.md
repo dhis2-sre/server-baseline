@@ -193,9 +193,12 @@ pinned. Things to know about it:
 - **Moving to the next major** means raising the variable and running the playbook again. Unsetting
   it removes the pin, and the next upgrade takes the host to the newest major.
 - **It never downgrades.** On a host already on a newer major than the pin, apt passes over the
-  pinned versions, so the pin does nothing there and Docker updates as if it were unset. The same
-  happens when the repository has no release of that major for the host's Ubuntu release, as with
-  any major older than 29 on 26.04 at the time of writing.
+  pinned versions, so the pin does nothing there and Docker updates as if it were unset.
+- **A major the repository does not offer fails the run**, before Docker is installed or upgraded,
+  whether it is a typo or a major Docker does not build for the host's Ubuntu release, such as any
+  major older than 29 on 26.04 at the time of writing. The message lists the majors that are
+  available. Without that check, apt would ignore a pin that matches nothing and install the newest
+  Docker.
 - **A host left on an old major eventually stops receiving Docker fixes.** Docker's installation
   documentation gives no period for which a major keeps getting them, so watch Docker's release notes
   and move the pin.
